@@ -313,6 +313,7 @@ async function openForm(f){
     const dr=ls('draft:'+f.id)||{};
     cur={id:f.id,name:f.name,bytes,fields,init,pdf,vals:{...init,...(dr.vals||{})},ink:dr.ink||{},sigs:dr.sigs||{}};
     for(const x of fields)if(x.type==='text'&&/datum|date/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=today();
+    {const model=f.name.trim().split(/\s+/)[0];for(const x of fields)if(x.type==='text'&&/modell|model|fahrzeugtyp/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=model;}
     hist=[];setMode('type');await renderPages();
     if(dr.vals||dr.ink||dr.sigs)toast('Ihr letzter Entwurf wurde wiederhergestellt.');
   }catch(e){console.error(e);$('#pages').innerHTML='';const m=el('div','loading');m.textContent='Das Formular konnte nicht geöffnet werden.';$('#pages').append(m)}
