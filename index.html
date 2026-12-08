@@ -71,7 +71,7 @@ button,input,select,textarea{font:inherit;color:inherit}
     <label class="btn pri" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>PDF hochladen</label>
     <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
   </header>
-  <section id="doneBox" hidden><h2 class="h2">Verlauf</h2><p class="sub">Die letzten 5 ausgefüllten Formulare.</p><div id="done" class="done"></div></section>
+  <section id="doneBox"><h2 class="h2">Verlauf</h2><p class="sub">Die letzten 5 ausgefüllten Formulare.</p><div id="done" class="done"></div></section>
   <h2 class="h2" id="formsH">Formulare</h2>
   <div id="grid" class="grid"></div>
   
@@ -506,7 +506,8 @@ $('#save').onclick=async()=>{
 async function addDone(fn,bytes){try{await idbOp(s=>s.put({id:uid(),name:fn,bytes:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),size:bytes.byteLength,created:Date.now()}),true,'done');
   const all=(await idbOp(s=>s.getAll(),false,'done'))||[];all.sort((a,b)=>b.created-a.created);for(const o of all.slice(5))await idbOp(s=>s.delete(o.id),true,'done')}catch(e){console.warn(e)}}
 async function renderDone(){let all=[];try{all=(await idbOp(s=>s.getAll(),false,'done'))||[]}catch(e){}
-  all.sort((a,b)=>b.created-a.created);all=all.slice(0,5);const box=$('#done');box.innerHTML='';$('#doneBox').hidden=!all.length;
+  all.sort((a,b)=>b.created-a.created);all=all.slice(0,5);const box=$('#done');box.innerHTML='';$('#doneBox').hidden=false;
+  if(!all.length){const e=el('div','dr');e.style.color='var(--mute)';e.textContent='Noch keine gespeicherten Formulare. Nach „PDF speichern“ erscheinen sie hier.';box.append(e)}
   for(const o of all){const r=el('div','dr'),t=el('div','t'),sm=el('small');t.textContent=o.name;const d=new Date(o.created);sm.textContent=fmtDate(o.created)+', '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' Uhr · '+kb(o.size);t.append(sm);
     const dl=el('button','btn');dl.textContent='Herunterladen';dl.onclick=()=>{saveFile(o.name,new Uint8Array(o.bytes));toast('Im Ordner Download gespeichert.')};r.append(t,dl);
     const file=()=>new File([o.bytes],o.name,{type:'application/pdf'});
@@ -549,7 +550,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 G';
+const APPV='Version 8.12.2026 H';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
