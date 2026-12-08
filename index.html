@@ -132,8 +132,7 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
       <button id="mPen" aria-pressed="false" aria-label="Stift" title="Stift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3"/></svg><span class="sl">Stift</span></button>
     </div>
     <div class="seg" role="group" aria-label="Farbe" id="colors">
-      <button data-c="#0a2fb8" aria-pressed="true" aria-label="Blau"><span class="dot" style="background:#0a2fb8"></span></button>
-      <button data-c="#111111" aria-pressed="false" aria-label="Schwarz"><span class="dot" style="background:#111"></span></button>
+      <button data-c="#111111" aria-pressed="true" aria-label="Schwarz" title="Stift schwarz"><span class="dot" style="background:#111"></span></button>
       <button data-c="erase" aria-pressed="false" aria-label="Radierer" title="Radierer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h12M5.5 14.5l8.5-8.5a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19.5H8.5l-3-3a1.4 1.4 0 0 1 0-2z"/><path d="M9.5 10.5l5 5"/></svg></button>
     </div>
     <div class="seg" role="group" aria-label="Zoom"><button id="zOut" aria-label="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><span class="zl" id="zLbl">100 %</span><button id="zIn" aria-label="Vergrössern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></div>
@@ -230,7 +229,7 @@ const DOTSVG='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="#0b1a
 let DB=null,AS=null,DL=null,cloud=[],local=[],cloudReady=false;
 const thumbs=new Map();
 let cur=null; // {id,name,bytes,fields,init,vals,ink,sigs,pdf}
-let mode='type',color='#0a2fb8',hist=[],penSeen=false;
+let mode='type',color='#111111',hist=[],penSeen=false;
 
 /* ---------- Hilfen ---------- */
 function toast(t,ms=2600){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(e._t);e._t=setTimeout(()=>e.hidden=true,ms)}
