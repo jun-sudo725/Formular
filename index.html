@@ -124,6 +124,11 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 .cb[aria-pressed=true] svg{visibility:visible}
 .sig{display:grid;place-items:center;cursor:pointer;border:1.5px dashed #c43c00;background:rgba(255,79,0,.07);color:#c43c00;font:500 13px Geist,sans-serif;border-radius:4px}
 .sig img{width:100%;height:100%;object-fit:contain}
+.nextb{position:fixed;right:max(16px,2vw);bottom:max(16px,2vh);z-index:30;min-height:52px;padding:0 18px 0 20px;border-radius:26px;border:0;background:var(--ink);color:var(--bg);font:600 16px Geist,system-ui,sans-serif;display:inline-flex;align-items:center;gap:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
+.nextb svg{width:20px;height:20px}
+.nextb.done{background:var(--acc);color:#fff}
+.hl{animation:hl 1.4s ease-out}
+@keyframes hl{0%,40%{box-shadow:0 0 0 4px var(--acc)}100%{box-shadow:0 0 0 4px transparent}}
 .loading{padding:60px 20px;text-align:center;color:var(--mute)}
 </style>
 <section id="ed" class="ed" hidden>
@@ -145,6 +150,7 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
     <button class="btn pri save" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>PDF speichern</button>
   </div>
   <div class="pages" id="pages"></div>
+  <button class="nextb" id="nextB" type="button"><span id="nextN"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
 </section>
 
 <style>
@@ -335,11 +341,11 @@ async function openForm(f){
     cur={id:f.id,name:f.name,bytes,fields,init,pdf,vals:{...init,...(dr.vals||{})},ink:dr.ink||{},sigs:dr.sigs||{}};
     for(const x of fields)if(x.type==='text'&&/datum|date/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=today();
     {const model=f.name.trim().split(/\s+/)[0];for(const x of fields)if(x.type==='text'&&/modell|model|fahrzeugtyp/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=model;}
-    hist=[];setMode('type');await renderPages();
+    hist=[];order=null;lastKey=null;setMode('type');await renderPages();
     if(dr.vals||dr.ink||dr.sigs)toast('Ihr letzter Entwurf wurde wiederhergestellt.');
   }catch(e){console.error(e);$('#pages').innerHTML='';const m=el('div','loading');m.textContent='Das Formular konnte nicht geöffnet werden.';$('#pages').append(m)}
 }
-let saveT;function saveDraft(){clearTimeout(saveT);saveT=setTimeout(()=>{if(cur)ls('draft:'+cur.id,{vals:cur.vals,ink:cur.ink,sigs:cur.sigs})},400)}
+let saveT;function saveDraft(){updNext();clearTimeout(saveT);saveT=setTimeout(()=>{if(cur)ls('draft:'+cur.id,{vals:cur.vals,ink:cur.ink,sigs:cur.sigs})},400)}
 
 async function renderPages(){
   const host=$('#pages'),W=Math.round(Math.min(host.clientWidth-24,1000)*zoom),dpr=Math.min(window.devicePixelRatio||1,2.5,4096/W);
@@ -355,18 +361,18 @@ async function renderPages(){
     for(const f of cur.fields.filter(f=>f.page===i))fl.append(fieldEl(f,vp));
     setupInk(ink,i,vp);drawInk(ink,i);
   }
-  host.style.minHeight='';
+  host.style.minHeight='';updNext();
 }
 function fieldEl(f,vp){
   const r=vp.convertToViewportRectangle(f.rect),x=Math.min(r[0],r[2]),y=Math.min(r[1],r[3]),w=Math.abs(r[2]-r[0]),h=Math.abs(r[3]-r[1]);
   let e;
   if(f.type==='text'){e=el(f.multi?'textarea':'input','f');if(!f.multi)e.type='text';e.value=cur.vals[f.name]||'';e.style.fontSize=Math.max(11,Math.min(f.multi?16:h*.62,20))+'px';
-    e.oninput=()=>{cur.vals[f.name]=e.value;sync(f.name,e);saveDraft()}}
+    e.oninput=()=>{cur.vals[f.name]=e.value;sync(f.name,e);saveDraft();updNext()};e.onfocus=()=>{lastKey=itemKey(f.name)};if(!f.multi){e.enterKeyHint='next';e.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();lastKey=itemKey(f.name);goNext()}}}}
   else if(f.type==='check'||f.type==='radio'){e=el('button','f cb'+(f.type==='radio'?' rb':''));e.type='button';e.innerHTML=f.type==='radio'?DOTSVG:CHECK;
     const on=()=>f.type==='check'?!!cur.vals[f.name]:cur.vals[f.name]===f.opt;e.setAttribute('aria-pressed',on());e._upd=()=>e.setAttribute('aria-pressed',on());
-    e.onclick=()=>{if(f.type==='check'){cur.vals[f.name]=!cur.vals[f.name];if(cur.vals[f.name])for(const t of twins(f.name)){cur.vals[t]=false;sync(t)}}else cur.vals[f.name]=on()?'':f.opt;sync(f.name);saveDraft()}}
+    e.onclick=()=>{lastKey=itemKey(f.name);if(f.type==='check'){cur.vals[f.name]=!cur.vals[f.name];if(cur.vals[f.name])for(const t of twins(f.name)){cur.vals[t]=false;sync(t)}}else cur.vals[f.name]=on()?'':f.opt;sync(f.name);saveDraft()}}
   else if(f.type==='select'){e=el('select','f');e.innerHTML='<option value=""></option>';for(const o of f.opts){const op=el('option');op.value=op.textContent=o;e.append(op)}e.value=cur.vals[f.name]||'';e.onchange=()=>{cur.vals[f.name]=e.value;sync(f.name,e);saveDraft()}}
-  else{e=el('button','f sig');e.type='button';const s=cur.sigs[f.name];if(s){const im=el('img');im.src=s;im.alt='Unterschrift';e.append(im)}else e.textContent='Hier unterschreiben';e.onclick=()=>sigPad(f.name)}
+  else{e=el('button','f sig');e.type='button';const s=cur.sigs[f.name];if(s){const im=el('img');im.src=s;im.alt='Unterschrift';e.append(im)}else e.textContent='Hier unterschreiben';e.onclick=()=>{lastKey=itemKey(f.name);sigPad(f.name)}}
   e.dataset.n=f.name;e.style.left=x+'px';e.style.top=y+'px';e.style.width=w+'px';e.style.height=h+'px';
   if(f.type==='text'&&!f.multi&&VINRE.test(f.name)){const s=Math.max(22,Math.min(h,34)),b=el('button','vinb');b.type='button';b.title='VIN scannen';b.setAttribute('aria-label','VIN scannen');
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>';
@@ -422,7 +428,7 @@ $('#undo').onclick=()=>{if(okUndo){cur.vals=JSON.parse(okUndo);okUndo=null;saveD
 $('#clear').onclick=async()=>{const v=await ask('Formular leeren?','Alle Eingaben, Kreuzchen, Notizen und Unterschriften werden entfernt.',[['Abbrechen',null],['Leeren','ok','pri']]);if(v!=='ok')return;resetForm()};
 function resetForm(){okUndo=null;cur.vals={...cur.init};cur.ink={};cur.sigs={};hist=[];ls('draft:'+cur.id,null);renderPages()}
 function dirty(){if(!cur)return false;if(Object.keys(cur.sigs).length||Object.values(cur.ink).some(a=>a.length))return true;return Object.keys(cur.vals).some(k=>String(cur.vals[k]??'')!==String(cur.init[k]??''))}
-$('#back').onclick=async()=>{if(dirty()){const v=await ask('Eingaben verwerfen?','Das Formular wurde noch nicht gespeichert.',[['Weiter ausfüllen',null],['Verwerfen','ok','pri']]);if(v!=='ok')return;ls('draft:'+cur.id,null)}cur=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib()};
+$('#back').onclick=async()=>{if(dirty()){const v=await ask('Eingaben verwerfen?','Das Formular wurde noch nicht gespeichert.',[['Weiter ausfüllen',null],['Verwerfen','ok','pri']]);if(v!=='ok')return;ls('draft:'+cur.id,null)}cur=null;updNext();$('#ed').hidden=true;$('#lib').hidden=false;renderLib()};
 let rz,lastW=window.innerWidth;window.addEventListener('resize',()=>{if(Math.abs(window.innerWidth-lastW)<4)return;clearTimeout(rz);rz=setTimeout(()=>{lastW=window.innerWidth;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('f'))return;if(cur&&!$('#ed').hidden)renderPages()},300)});
 
 /* ---------- Unterschrift ---------- */
@@ -500,6 +506,25 @@ async function renderDone(){let all=[];try{all=(await idbOp(s=>s.getAll(),false,
     try{if(navigator.canShare&&navigator.canShare({files:[file()]})){const sh=el('button','btn');sh.textContent='Senden';sh.onclick=async()=>{try{await navigator.share({files:[file()],title:o.name})}catch(e){}};r.append(sh)}}catch(e){}
     const rm=el('button','btn ghost');rm.textContent='Entfernen';rm.onclick=async()=>{const v=await ask('Aus der Liste entfernen?','„'+o.name+'“ wird aus dieser Liste entfernt. Eine bereits heruntergeladene Datei bleibt erhalten.',[['Abbrechen',null],['Entfernen','ok','pri']]);if(v!=='ok')return;await idbOp(s=>s.delete(o.id),true,'done');renderDone()};r.append(rm);
     box.append(r)}}
+/* ---------- Nächster Punkt ---------- */
+let lastKey=null,order=null;
+function itemKey(name){const f=cur&&cur.fields.find(x=>x.name===name);if(!f)return name;if(f.type==='check'){const t=twins(name);if(t.length)return [name,...t].sort()[0]}return name}
+function buildOrder(){const m=new Map();
+  for(const f of cur.fields){let key=f.name,kind=f.type;if(f.type==='check'){const t=twins(f.name);if(!t.length)continue;key=[f.name,...t].sort()[0];kind='pair'}
+    const it=m.get(key)||{key,kind,names:new Set(),page:f.page,y:f.rect[3],x:f.rect[0]};it.names.add(f.name);
+    if(f.page<it.page||(f.page===it.page&&(f.rect[3]>it.y+3||(Math.abs(f.rect[3]-it.y)<=3&&f.rect[0]<it.x)))){it.page=f.page;it.y=f.rect[3];it.x=f.rect[0]}m.set(key,it)}
+  order=[...m.values()].sort((a,b)=>a.page-b.page||(Math.abs(b.y-a.y)>6?b.y-a.y:a.x-b.x))}
+function isEmpty(it){const v=n=>cur.vals[n];
+  if(it.kind==='pair')return ![...it.names].some(n=>v(n));if(it.kind==='sig')return !cur.sigs[it.key];if(it.kind==='check')return false;return !String(v(it.key)??'').trim()}
+function updNext(){const b=$('#nextB');if(!b)return;if(!cur){b.hidden=true;return}if(!order)buildOrder();const n=order.filter(isEmpty).length;b.hidden=!order.length;b.classList.toggle('done',!n);
+  $('#nextN').textContent=n?('Nächster Punkt · noch '+n):'Alles ausgefüllt'}
+function goNext(){if(!cur)return;if(!order)buildOrder();const empt=order.filter(isEmpty);if(!empt.length){toast('Alles ausgefüllt. Jetzt „PDF speichern“.');return}
+  const i=order.findIndex(o=>o.key===lastKey);let it=order.slice(i+1).find(isEmpty)||empt[0];lastKey=it.key;
+  const els=[...document.querySelectorAll('.fl [data-n]')].filter(e=>it.names.has(e.dataset.n));if(!els.length)return;const e=els[0];
+  e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center',inline:'center'});
+  for(const x of els){x.classList.remove('hl');void x.offsetWidth;x.classList.add('hl');setTimeout(()=>x.classList.remove('hl'),1500)}
+  if((it.kind==='text'||it.kind==='select')&&mode==='type')setTimeout(()=>e.focus({preventScroll:true}),350)}
+$('#nextB').onclick=goNext;
 /* ---------- Alles OK ---------- */
 function twins(name){const norm=s=>s.replace(/[_.\-]+/g,' ').toLowerCase(),n=norm(name),out=[];
   const swap=n.replace(/(^|[^a-z])(ja|ok|io)([^a-z]|$)/,'$1#$3'),swap2=n.replace(/(^|[^a-z])(nein|nio)([^a-z]|$)/,'$1#$3');
@@ -517,7 +542,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 C';
+const APPV='Version 8.12.2026 D';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
