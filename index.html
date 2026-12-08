@@ -134,6 +134,7 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
     <div class="seg" role="group" aria-label="Farbe" id="colors">
       <button data-c="#0a2fb8" aria-pressed="true" aria-label="Blau"><span class="dot" style="background:#0a2fb8"></span></button>
       <button data-c="#111111" aria-pressed="false" aria-label="Schwarz"><span class="dot" style="background:#111"></span></button>
+      <button data-c="erase" aria-pressed="false" aria-label="Radierer" title="Radierer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20h12M5.5 14.5l8.5-8.5a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11 19.5H8.5l-3-3a1.4 1.4 0 0 1 0-2z"/><path d="M9.5 10.5l5 5"/></svg></button>
     </div>
     <div class="seg" role="group" aria-label="Zoom"><button id="zOut" aria-label="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><span class="zl" id="zLbl">100 %</span><button id="zIn" aria-label="Vergrössern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></div>
     <button class="btn" id="allok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5l4 4L15 8M11 16.5l1 0L21 8"/></svg><span class="sl">Alles OK</span><span class="ss">OK</span></button>
@@ -394,16 +395,28 @@ function strokePath(ctx,s,W,H){const p=s.p;ctx.strokeStyle=s.c;ctx.lineCap=ctx.l
   for(let k=1;k<p.length;k++){ctx.lineWidth=s.w*W*(.55+.9*(p[k][2]??.5));ctx.beginPath();ctx.moveTo(p[k-1][0]*W,p[k-1][1]*H);ctx.lineTo(p[k][0]*W,p[k][1]*H);ctx.stroke()}}
 function drawInk(cv,i){const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);for(const s of cur.ink[i]||[])strokePath(c,s,cv.width,cv.height)}
 function setupInk(cv,i,vp){
-  let s=null,id=null;
+  let s=null,id=null,er=null;
   const pt=e=>{const b=cv.getBoundingClientRect();return[+((e.clientX-b.left)/b.width).toFixed(4),+((e.clientY-b.top)/b.height).toFixed(4),e.pointerType==='pen'?(e.pressure||.5):.5]};
+  const erase=q=>{const b=cv.getBoundingClientRect(),R=16,list=cur.ink[i]||[];let hit=false;
+    for(let k=list.length-1;k>=0;k--){const st=list[k];if(st.p.some(a=>Math.hypot((a[0]-q[0])*b.width,(a[1]-q[1])*b.height)<R)){er.push({s:st,k});list.splice(k,1);hit=true}}
+    if(hit)drawInk(cv,i)};
   cv.addEventListener('pointerdown',e=>{if(mode!=='pen')return;if(e.pointerType==='pen')penSeen=true;else if(penSeen&&e.pointerType==='touch')return;
-    e.preventDefault();id=e.pointerId;cv.setPointerCapture(id);s={c:color,w:.0022,p:[pt(e)]}});
-  cv.addEventListener('pointermove',e=>{if(!s||e.pointerId!==id)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];const c=cv.getContext('2d');
+    e.preventDefault();id=e.pointerId;cv.setPointerCapture(id);
+    if(color==='erase'||e.button===5||(e.buttons&32)){er=[];erase(pt(e));return}
+    s={c:color,w:.0022,p:[pt(e)]}});
+  cv.addEventListener('pointermove',e=>{if(e.pointerId!==id)return;const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    if(er){for(const ev of evs.length?evs:[e])erase(pt(ev));return}
+    if(!s)return;const c=cv.getContext('2d');
     for(const ev of evs.length?evs:[e]){s.p.push(pt(ev));strokePath(c,{...s,p:s.p.slice(-2)},cv.width,cv.height)}});
-  const end=e=>{if(!s||e.pointerId!==id)return;(cur.ink[i]=cur.ink[i]||[]).push(s);hist.push(i);s=null;id=null;drawInk(cv,i);saveDraft()};
+  const end=e=>{if(e.pointerId!==id)return;
+    if(er){if(er.length){hist.push({erase:i,removed:er});saveDraft()}er=null;id=null;return}
+    if(!s)return;(cur.ink[i]=cur.ink[i]||[]).push(s);hist.push({add:i,s});s=null;id=null;drawInk(cv,i);saveDraft()};
   cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
 }
-$('#undo').onclick=()=>{if(okUndo){cur.vals=JSON.parse(okUndo);okUndo=null;saveDraft();renderPages();toast('Alles OK rückgängig gemacht.');return}const i=hist.pop();if(i===undefined){toast('Nichts zum Rückgängig machen.');return}cur.ink[i].pop();drawInk(document.querySelectorAll('.pg .ink')[i],i);saveDraft()};
+$('#undo').onclick=()=>{if(okUndo){cur.vals=JSON.parse(okUndo);okUndo=null;saveDraft();renderPages();toast('Alles OK rückgängig gemacht.');return}const hs=hist.pop();if(hs===undefined){toast('Nichts zum Rückgängig machen.');return}
+  let i;if('erase' in hs){i=hs.erase;const list=(cur.ink[i]=cur.ink[i]||[]);for(const r of hs.removed.slice().reverse())list.splice(Math.min(r.k,list.length),0,r.s)}
+  else{i=hs.add;const list=cur.ink[i]||[],k=list.indexOf(hs.s);if(k>=0)list.splice(k,1)}
+  drawInk(document.querySelectorAll('.pg .ink')[i],i);saveDraft()};
 $('#clear').onclick=async()=>{const v=await ask('Formular leeren?','Alle Eingaben, Kreuzchen, Notizen und Unterschriften werden entfernt.',[['Abbrechen',null],['Leeren','ok','pri']]);if(v!=='ok')return;resetForm()};
 function resetForm(){okUndo=null;cur.vals={...cur.init};cur.ink={};cur.sigs={};hist=[];ls('draft:'+cur.id,null);renderPages()}
 function dirty(){if(!cur)return false;if(Object.keys(cur.sigs).length||Object.values(cur.ink).some(a=>a.length))return true;return Object.keys(cur.vals).some(k=>String(cur.vals[k]??'')!==String(cur.init[k]??''))}
