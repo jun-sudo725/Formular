@@ -542,16 +542,21 @@ function twins(name){const norm=s=>s.replace(/[_.\-]+/g,' ').toLowerCase(),n=nor
     if(swap2!==n&&(m===swap2.replace('#','ja')||m===swap2.replace('#','ok')||m===swap2.replace('#','io')))out.push(g.name)}
   return [...new Set(out)]}
 const NEG=/(^|[^a-z])(nein|nio|n\.i\.o|nicht|no|maengel|mängel|defekt|fehlt|schlecht)([^a-z]|$)/i, POS=/(^|[^a-z])(ja|ok|io|i\.o|erledigt|gut|vorhanden|in ordnung|yes)([^a-z]|$)/i;
+const INV=/scepter|serviceaktion|service ?aktion|kampagne|campaign|recall|r(ue|ü)ckruf|(^|[^a-z])dtc|fehlerspeicher|fehlercode/i;
 $('#allok').onclick=async()=>{
-  const v=await ask('Alles OK setzen?','Alle Prüfpunkte mit „Ja“, „OK“ oder „Erledigt“ werden angekreuzt. Danach nur noch die Ausnahmen korrigieren.',[['Abbrechen',null],['Alles OK','ok','pri']]);if(v!=='ok')return;
+  const v=await ask('Alles OK setzen?','Alle Prüfpunkte werden auf OK gesetzt („Ja“, bei offenen Serviceaktionen und DTC Auslesung „Nein“). Danach nur noch die Ausnahmen korrigieren.',[['Abbrechen',null],['Alles OK','ok','pri']]);if(v!=='ok')return;
   const before=JSON.stringify(cur.vals);let n=0;const seen=new Set();
   for(const f of cur.fields){if(seen.has(f.name+'|'+f.opt))continue;seen.add(f.name+'|'+f.opt);const nm=f.name.replace(/[_.\-]+/g,' ');
+    if(INV.test(nm)){/* Fragen, bei denen „Nein“ der Normalfall ist, z.B. offene Serviceaktionen in Scepter */
+      if(f.type==='check'){if(NEG.test(nm)&&!POS.test(nm)){if(!cur.vals[f.name]){cur.vals[f.name]=true;n++}for(const t of twins(f.name))cur.vals[t]=false}else if(POS.test(nm)&&!NEG.test(nm))cur.vals[f.name]=false}
+      else if(f.type==='radio'&&f.opt&&NEG.test(String(f.opt))&&cur.vals[f.name]!==f.opt){cur.vals[f.name]=f.opt;n++}
+      continue}
     if(f.type==='check'&&POS.test(nm)&&!NEG.test(nm)){if(!cur.vals[f.name]){cur.vals[f.name]=true;n++}const twin=nm.replace(POS,'$1nein$3');for(const g of cur.fields)if(g.type==='check'&&g.name.replace(/[_.\-]+/g,' ').toLowerCase()===twin.toLowerCase())cur.vals[g.name]=false}
     else if(f.type==='radio'&&f.opt&&POS.test(String(f.opt))&&!NEG.test(String(f.opt))&&cur.vals[f.name]!==f.opt){cur.vals[f.name]=f.opt;n++}}
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 J';
+const APPV='Version 8.12.2026 K';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
