@@ -113,9 +113,12 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 .shut{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:64px;height:64px;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.55);background-clip:padding-box;box-shadow:0 0 0 2px rgba(0,0,0,.25);cursor:pointer}
 .shut:active{transform:translateX(-50%) scale(.92)}
 .btn.photo{background:#fff;color:#111;border-color:#cfd2d7;margin-right:auto}
+.vst{position:absolute;left:0;right:0;top:10px;text-align:center;color:#fff;font-size:14px;font-weight:500;text-shadow:0 1px 3px #000}
+.torch{position:absolute;right:12px;bottom:24px;min-height:44px;padding:0 14px;border-radius:22px;border:0;background:rgba(255,255,255,.9);color:#111;font-weight:600}
+.torch[aria-pressed=true]{background:var(--acc);color:#fff}
 .scan{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
 .scan video{width:100%;height:100%;object-fit:cover;display:block}
-.scan i{position:absolute;left:8%;right:8%;top:42%;height:16%;border:3px solid var(--acc);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+.scan i{position:absolute;left:5%;right:5%;top:36%;height:28%;border:3px solid var(--acc);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
 .cb.rb{border-radius:50%}
 .cb svg{width:85%;height:85%;visibility:hidden}
 .cb[aria-pressed=true] svg{visibility:visible}
@@ -156,7 +159,7 @@ dialog::backdrop{background:rgba(10,12,15,.55)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:99;max-width:92vw;font-weight:500;transition:opacity .25s}
 </style>
 <dialog id="dlg"><div class="dlg"><h2 id="dT"></h2><p id="dP"></p><div id="dX"></div><div class="row" id="dB"></div></div></dialog>
-<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg">Barcode der VIN in den Rahmen halten, zum Beispiel am Typenschild oder an der Windschutzscheibe.</p><div class="scan"><video id="vinVid" playsinline muted></video><i></i><button class="shut" id="vinShot" type="button" aria-label="Foto aufnehmen"></button></div><div class="row"><label class="btn photo" for="vinPhoto" id="vinPhotoBtn" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto aufnehmen</label><input id="vinPhoto" type="file" accept="image/*" capture="environment" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
+<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg"></p><div class="scan"><video id="vinVid" playsinline muted autoplay></video><i id="vinBox"></i><div class="vst" id="vinSt"></div><button class="shut" id="vinShot" type="button" aria-label="Auslösen"></button><button class="torch" id="vinTorch" type="button" hidden>Licht</button></div><div class="row"><label class="btn photo" for="vinPhoto">Bild aus Galerie</label><input id="vinPhoto" type="file" accept="image/*" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
 <dialog id="sigDlg"><div class="dlg"><h2>Unterschrift</h2><p>Mit Finger oder Stift im weissen Feld unterschreiben.</p><canvas class="pad" id="pad"></canvas><div class="row"><button class="btn ghost" id="padClr">Löschen</button><button class="btn" id="padNo">Abbrechen</button><button class="btn pri" id="padOk">Übernehmen</button></div></div></dialog>
 <div class="toast" id="toast" hidden></div>
 
@@ -516,22 +519,54 @@ $('#allok').onclick=async()=>{
 let okUndo=null;
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
-function pickVin(raw){const s=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const m=s.match(/[A-HJ-NPR-Z0-9]{17}/g);if(!m)return null;return m.find(v=>!/^I/.test(v))||m[0]}
-let vinStream=null,vinTimer=null;
-function stopScan(){clearInterval(vinTimer);vinTimer=null;if(vinStream){vinStream.getTracks().forEach(t=>t.stop());vinStream=null}}
-function useVin(v){stopScan();$('#vinDlg').close();for(const f of cur.fields)if(f.type==='text'&&VINRE.test(f.name)){cur.vals[f.name]=v;}
-  for(const e of document.querySelectorAll('.fl [data-n]'))if(VINRE.test(e.dataset.n)&&'value' in e)e.value=v;saveDraft();toast('VIN übernommen: '+v,4000)}
-async function detector(){if(!('BarcodeDetector' in window))return null;let fm=['code_39','code_128','data_matrix','qr_code','pdf417'];try{const sup=await BarcodeDetector.getSupportedFormats();fm=fm.filter(x=>sup.includes(x))}catch(e){}return fm.length?new BarcodeDetector({formats:fm}):null}
+const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+function vinCheck(v){let s=0;for(let k=0;k<17;k++){const c=v[k];const n=/\d/.test(c)?+c:VV[c];if(n===undefined)return false;s+=n*VW[k]}const r=s%11;return v[8]===(r===10?'X':String(r))}
+function vinCands(txt){const out=[];for(const line of String(txt||'').toUpperCase().split(/\n/)){const s=line.replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/Q/g,'0').replace(/I/g,'1');
+    for(let k=0;k+17<=s.length;k++){const v=s.slice(k,k+17);if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)&&/[A-Z]/.test(v)&&/\d{4}$/.test(v))out.push(v)}}return out}
+function pickVin(raw){const c=vinCands(raw);return c.find(vinCheck)||c[0]||null}
+let vinStream=null,vinTimer=null,ocrW=null,ocrP=null,lastCand=null,vinDone=false;
+function stopScan(){clearInterval(vinTimer);vinTimer=null;if(vinStream){vinStream.getTracks().forEach(t=>t.stop());vinStream=null}const v=$('#vinVid');if(v)v.srcObject=null}
+function useVin(v){if(vinDone)return;vinDone=true;stopScan();$('#vinDlg').close();for(const f of cur.fields)if(f.type==='text'&&VINRE.test(f.name))cur.vals[f.name]=v;
+  for(const e of document.querySelectorAll('.fl [data-n]'))if(VINRE.test(e.dataset.n)&&'value' in e)e.value=v;saveDraft();toast('VIN übernommen: '+v+'. Bitte kurz vergleichen.',5000)}
+async function barcodeDet(){if(!('BarcodeDetector' in window))return null;let fm=['code_39','code_128','data_matrix','qr_code','pdf417'];try{const sup=await BarcodeDetector.getSupportedFormats();fm=fm.filter(x=>sup.includes(x))}catch(e){}return fm.length?new BarcodeDetector({formats:fm}):null}
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.append(s)})}
+function getOcr(){if(ocrP)return ocrP;ocrP=(async()=>{if(!window.Tesseract)await loadScript('vendor/tesseract.min.js');
+  const w=await Tesseract.createWorker('eng',1,{workerPath:'vendor/worker.min.js',corePath:'vendor/core',langPath:'vendor/lang',gzip:true,workerBlobURL:false});
+  await w.setParameters({tessedit_char_whitelist:'ABCDEFGHJKLMNPRSTUVWXYZ0123456789',tessedit_pageseg_mode:'11'});ocrW=w;return w})();ocrP.catch(()=>{ocrP=null});return ocrP}
+function prep(src,sx,sy,sw,sh){const sc=Math.min(1.5,Math.max(.5,1000/sw)),c=el('canvas');c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,sx,sy,sw,sh,0,0,c.width,c.height);
+  const im=x.getImageData(0,0,c.width,c.height),d=im.data;let lo=255,hi=0;for(let k=0;k<d.length;k+=4){const g=(d[k]*.3+d[k+1]*.59+d[k+2]*.11)|0;d[k]=g;if(g<lo)lo=g;if(g>hi)hi=g}
+  const r=Math.max(1,hi-lo);for(let k=0;k<d.length;k+=4){const g=Math.min(255,Math.max(0,(d[k]-lo)*255/r));d[k]=d[k+1]=d[k+2]=g}x.putImageData(im,0,0);return c}
+function boxCrop(vid){const vw=vid.videoWidth,vh=vid.videoHeight,b=vid.getBoundingClientRect(),g=$('#vinBox').getBoundingClientRect(),s=Math.max(b.width/vw,b.height/vh),ox=(b.width-vw*s)/2,oy=(b.height-vh*s)/2;
+  const sx=Math.max(0,(g.left-b.left-ox)/s),sy=Math.max(0,(g.top-b.top-oy)/s);return [sx,sy,Math.min(vw-sx,g.width/s),Math.min(vh-sy,g.height/s)]}
+async function readImg(canvas,psm){const w=await getOcr();if(psm)await w.setParameters({tessedit_pageseg_mode:psm});const r=await w.recognize(canvas);if(psm)await w.setParameters({tessedit_pageseg_mode:'11'});return r.data.text}
+const seen=new Map();
+function vote(txt,w=1){for(const v of new Set(vinCands(txt).filter(vinCheck)))seen.set(v,(seen.get(v)||0)+w)}
+function best(minN,lead){const s=[...seen].sort((a,b)=>b[1]-a[1]);if(!s.length)return null;const [v,n]=s[0],n2=s[1]?s[1][1]:0;return n>=minN&&n-n2>=lead?v:null}
+function noCheck(txt){return vinCands(txt).find(x=>!/^[L1-5]/.test(x))||null}/* Länder ohne Prüfziffer */
+async function readBoth(c){const a=await readImg(c,'6'),b=await readImg(c,'11');return a+'\n'+b}
 async function scanVin(){
-  const det=await detector();if(!det){toast('Der Scanner wird von diesem Browser nicht unterstützt. Bitte Chrome verwenden.',5000);return}
-  const d=$('#vinDlg'),vid=$('#vinVid');$('#vinPhotoBtn').hidden=true;$('#vinShot').hidden=false;
-  $('#vinShot').onclick=async()=>{if(!vinStream||!vid.videoWidth)return;const c=el('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);
-    try{const r=await det.detect(c);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)useVin(v);else $('#vinMsg').textContent='Kein VIN Barcode erkannt. Etwas näher halten und nochmals auslösen.'}catch(e){$('#vinMsg').textContent='Bild konnte nicht gelesen werden.'}};$('#vinMsg').textContent='Barcode der VIN in den Rahmen halten, zum Beispiel am Typenschild oder an der Windschutzscheibe.';d.showModal();
-  d.onclose=stopScan;$('#vinNo').onclick=()=>d.close();
-  $('#vinPhoto').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;try{const bmp=await createImageBitmap(fl);const r=await det.detect(bmp);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)useVin(v);else $('#vinMsg').textContent='Auf dem Foto wurde kein VIN Barcode erkannt. Bitte näher und gerader fotografieren.'}catch(err){$('#vinMsg').textContent='Foto konnte nicht gelesen werden.'}};
-  try{vinStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false});vid.srcObject=vinStream;await vid.play();
-    let busy=false;vinTimer=setInterval(async()=>{if(busy||!vinStream)return;busy=true;try{const r=await det.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)useVin(v)}catch(e){}busy=false},250)}
-  catch(e){$('#vinShot').hidden=true;$('#vinPhotoBtn').hidden=false;$('#vinMsg').textContent='Kamera nicht verfügbar. Tippen Sie auf „Foto aufnehmen“ und fotografieren Sie den Barcode.'}
+  const d=$('#vinDlg'),vid=$('#vinVid'),st=$('#vinSt'),msg=$('#vinMsg');vinDone=false;seen.clear();let psmT=0,euro=new Map();
+  msg.textContent='Die VIN (Text oder Barcode) in den orangen Rahmen halten. Die App liest sie automatisch, oder auf den weissen Knopf tippen.';
+  st.textContent='Kamera startet …';$('#vinShot').hidden=false;$('#vinTorch').hidden=true;d.showModal();d.onclose=()=>{vinDone=true;stopScan()};$('#vinNo').onclick=()=>d.close();
+  const bd=await barcodeDet();
+  getOcr().then(()=>{if(!vinDone)st.textContent='Suche VIN …'}).catch(()=>{st.textContent='Texterkennung konnte nicht geladen werden.'});
+  $('#vinPhoto').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;st.textContent='Bild wird gelesen …';
+    try{const bmp=await createImageBitmap(fl);if(bd){const r=await bd.detect(bmp);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)return useVin(v)}
+      seen.clear();const c=prep(bmp,0,0,bmp.width,bmp.height);const t=await readBoth(c);vote(t);const v=best(1,0)||noCheck(t);if(v)useVin(v);else st.textContent='Im Bild wurde keine VIN gefunden.'}catch(err){st.textContent='Bild konnte nicht gelesen werden.'}};
+  $('#vinShot').onclick=async()=>{if(!vinStream||!vid.videoWidth)return;st.textContent='Lese Bild …';try{const [sx,sy,sw,sh]=boxCrop(vid);
+    if(bd){const r=await bd.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)return useVin(v)}
+    const t=await readBoth(prep(vid,sx,sy,sw,sh))+'\n'+await readImg(prep(vid,0,0,vid.videoWidth,vid.videoHeight),'11');vote(t,2);const v=best(1,0)||noCheck(t);if(v)useVin(v);else st.textContent='Keine VIN erkannt. Näher, gerader und ruhig halten.'}catch(e){st.textContent='Bild konnte nicht gelesen werden.'}};
+  try{vinStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});}
+  catch(e){const n=e&&e.name;st.textContent='';msg.textContent=n==='NotAllowedError'?'Der Kamerazugriff ist blockiert. In Chrome auf das Symbol links neben der Adresse tippen, Berechtigungen öffnen und Kamera erlauben. Oder „Bild aus Galerie“ verwenden.':'Die Kamera konnte nicht gestartet werden ('+(n||'Fehler')+'). Sie können „Bild aus Galerie“ verwenden.';$('#vinShot').hidden=true;return}
+  if(vinDone){stopScan();return}
+  vid.srcObject=vinStream;try{await vid.play()}catch(e){}
+  const tr=vinStream.getVideoTracks()[0];try{const cap=tr.getCapabilities?tr.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    if(cap.torch){const t=$('#vinTorch');t.hidden=false;t.setAttribute('aria-pressed','false');t.onclick=()=>{const on=t.getAttribute('aria-pressed')!=='true';tr.applyConstraints({advanced:[{torch:on}]}).then(()=>t.setAttribute('aria-pressed',on)).catch(()=>{})}}}catch(e){}
+  st.textContent=ocrW?'Suche VIN …':'Texterkennung wird geladen …';
+  let busy=false;vinTimer=setInterval(async()=>{if(busy||!vinStream||!vid.videoWidth||vinDone)return;busy=true;
+    try{if(bd){const r=await bd.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v){useVin(v);return}}
+      if(ocrW){const [sx,sy,sw,sh]=boxCrop(vid);const t=await readImg(prep(vid,sx,sy,sw,sh),(psmT++%2)?'11':'6');vote(t);const n=noCheck(t);if(n)euro.set(n,(euro.get(n)||0)+1);
+      const v=best(3,2)||[...euro].find(([k,c])=>c>=4)?.[0];if(v){useVin(v);return}if(seen.size)st.textContent='VIN erkannt, prüfe …'}}catch(e){}finally{busy=false}},400);
 }
 /* ---------- Offline ---------- */
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
