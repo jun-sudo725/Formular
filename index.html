@@ -353,7 +353,7 @@ $('#undo').onclick=()=>{const i=hist.pop();if(i===undefined){toast('Nichts zum R
 $('#clear').onclick=async()=>{const v=await ask('Formular leeren?','Alle Eingaben, Kreuzchen, Notizen und Unterschriften werden entfernt.',[['Abbrechen',null],['Leeren','ok','pri']]);if(v!=='ok')return;resetForm()};
 function resetForm(){cur.vals={...cur.init};cur.ink={};cur.sigs={};hist=[];ls('draft:'+cur.id,null);renderPages()}
 $('#back').onclick=()=>{cur=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib()};
-let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(cur&&!$('#ed').hidden)renderPages()},300)});
+let rz,lastW=window.innerWidth;window.addEventListener('resize',()=>{if(Math.abs(window.innerWidth-lastW)<4)return;clearTimeout(rz);rz=setTimeout(()=>{lastW=window.innerWidth;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('f'))return;if(cur&&!$('#ed').hidden)renderPages()},300)});
 
 /* ---------- Unterschrift ---------- */
 let padStrokes=[];
