@@ -76,18 +76,26 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 <style>
 .ed{min-height:100vh}
-.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px max(2vw,10px);display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.bar .title{font-weight:600;flex:1 1 140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
+.bar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:6px max(1vw,6px);display:flex;flex-wrap:nowrap;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.bar>*{flex:none}
+.bar .btn{min-height:44px;padding:0 12px}
+.bar .seg button{min-height:38px;padding:0 11px}
+.bar .save{margin-left:auto}
+.bar .ss{display:none}
+@media(max-width:920px){.bar .title,.bar .sl{display:none}.bar .ss{display:inline}.bar .seg button{padding:0 10px}.bar .btn{padding:0 10px}.dot{width:22px;height:22px}}
+@media(max-width:1180px){.bar .lbl{display:none}.bar #back,.bar #undo,.bar #clear{padding:0 11px}}
+.bar .title{font-weight:600;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 6px}
 .seg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
 .seg button{min-height:42px;padding:0 14px;border:0;border-radius:9px;background:transparent;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .seg svg{width:18px;height:18px}
 .dot{width:26px;height:26px;border-radius:50%;border:3px solid transparent;display:block}
 .seg button[aria-pressed=true] .dot{border-color:var(--bg)}
-.hint{width:100%;font-size:13px;color:var(--mute);padding:0 6px}
-.pages{padding:20px max(2vw,10px) 80px;display:flex;flex-direction:column;align-items:flex-start;gap:20px;overflow-x:auto;touch-action:pan-x pan-y}
+
+.pages{padding:10px max(1vw,6px) 80px;gap:12px;display:flex;flex-direction:column;align-items:flex-start;overflow-x:auto;touch-action:pan-x pan-y}
 .pages .pg{margin-inline:auto;flex:none}
-.zl{min-width:58px;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;font-size:14px;align-self:center}
+.zl{min-width:50px;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;font-size:14px;align-self:center}
 .pg{position:relative;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.08);color:#111}
 .pg>canvas{display:block}
 .pg .fl,.pg .ink{position:absolute;inset:0}
@@ -107,22 +115,21 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 </style>
 <section id="ed" class="ed" hidden>
   <div class="bar">
-    <button class="btn ghost" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>Übersicht</button>
+    <button class="btn ghost" id="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg><span class="lbl">Übersicht</span></button>
     <div class="title" id="edName"></div>
     <div class="seg" role="group" aria-label="Werkzeug">
-      <button id="mType" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11V5a2 2 0 0 1 4 0v6m0-1a2 2 0 0 1 4 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l2 2"/></svg>Tippen</button>
-      <button id="mPen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3"/></svg>Stift</button>
+      <button id="mType" aria-pressed="true" aria-label="Tippen" title="Tippen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11V5a2 2 0 0 1 4 0v6m0-1a2 2 0 0 1 4 0v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2-4a2 2 0 0 1 3-2l2 2"/></svg><span class="sl">Tippen</span></button>
+      <button id="mPen" aria-pressed="false" aria-label="Stift" title="Stift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3"/></svg><span class="sl">Stift</span></button>
     </div>
     <div class="seg" role="group" aria-label="Farbe" id="colors">
       <button data-c="#0a2fb8" aria-pressed="true" aria-label="Blau"><span class="dot" style="background:#0a2fb8"></span></button>
       <button data-c="#111111" aria-pressed="false" aria-label="Schwarz"><span class="dot" style="background:#111"></span></button>
     </div>
     <div class="seg" role="group" aria-label="Zoom"><button id="zOut" aria-label="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><span class="zl" id="zLbl">100 %</span><button id="zIn" aria-label="Vergrössern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></div>
-    <button class="btn" id="allok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5l4 4L15 8M11 16.5l1 0L21 8"/></svg>Alles OK</button>
-    <button class="btn" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Rückgängig</button>
-    <button class="btn" id="clear">Leeren</button>
-    <button class="btn pri" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>PDF speichern</button>
-    <div class="hint" id="hint">Felder antippen und ausfüllen. Für Notizen und Unterschriften auf „Stift“ wechseln.</div>
+    <button class="btn" id="allok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5l4 4L15 8M11 16.5l1 0L21 8"/></svg><span class="sl">Alles OK</span><span class="ss">OK</span></button>
+    <button class="btn" id="undo" aria-label="Rückgängig" title="Rückgängig"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="lbl">Rückgängig</span></button>
+    <button class="btn" id="clear" aria-label="Leeren" title="Leeren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg><span class="lbl">Leeren</span></button>
+    <button class="btn pri save" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>PDF speichern</button>
   </div>
   <div class="pages" id="pages"></div>
 </section>
@@ -364,7 +371,7 @@ $('#zIn').onclick=()=>setZoom(zoom+.25);$('#zOut').onclick=()=>setZoom(zoom-.25)
   host.addEventListener('touchmove',e=>{if(!d0||e.touches.length!==2)return;e.preventDefault();ratio=Math.min(3/zoom,Math.max(1/zoom,dist(e.touches)/d0));host.style.transform='scale('+ratio+')'},{passive:false});
   host.addEventListener('touchend',e=>{if(!d0||e.touches.length)return;const z=zoom*ratio;d0=0;host.style.transform='';if(Math.abs(ratio-1)>.05)setZoom(z,mid[0],mid[1])});}
 function setMode(m){mode=m;$('#mType').setAttribute('aria-pressed',m==='type');$('#mPen').setAttribute('aria-pressed',m==='pen');$('#pages').classList.toggle('pen',m==='pen');$('#colors').hidden=m!=='pen';
-  $('#hint').textContent=m==='pen'?'Stift aktiv: überall schreiben. Zum Blättern und Ausfüllen zurück auf „Tippen“.':'Felder antippen und ausfüllen. Für Notizen und Unterschriften auf „Stift“ wechseln.'}
+  if(m==='pen')toast('Stift aktiv. Zum Ausfüllen und Blättern zurück auf „Tippen“.',3000);}
 $('#mType').onclick=()=>setMode('type');$('#mPen').onclick=()=>setMode('pen');
 for(const b of document.querySelectorAll('#colors button'))b.onclick=()=>{color=b.dataset.c;for(const k of document.querySelectorAll('#colors button'))k.setAttribute('aria-pressed',k===b)};
 function strokePath(ctx,s,W,H){const p=s.p;ctx.strokeStyle=s.c;ctx.lineCap=ctx.lineJoin='round';
