@@ -114,6 +114,11 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 .shut:active{transform:translateX(-50%) scale(.92)}
 .btn.photo{background:#fff;color:#111;border-color:#cfd2d7;margin-right:auto}
 .vst{position:absolute;left:0;right:0;top:10px;text-align:center;color:#fff;font-size:14px;font-weight:500;text-shadow:0 1px 3px #000}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.flash.on{opacity:.55;transition:none}
+.zoomr{position:absolute;left:12px;bottom:24px;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.9);color:#111;border-radius:22px;padding:0 14px;min-height:44px;font-weight:600;font-size:14px}
+.zoomr input{width:min(160px,28vw);accent-color:var(--acc)}
+.shut[disabled]{opacity:.5}
 .torch{position:absolute;right:12px;bottom:24px;min-height:44px;padding:0 14px;border-radius:22px;border:0;background:rgba(255,255,255,.9);color:#111;font-weight:600}
 .torch[aria-pressed=true]{background:var(--acc);color:#fff}
 .scan{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
@@ -165,7 +170,7 @@ dialog::backdrop{background:rgba(10,12,15,.55)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:99;max-width:92vw;font-weight:500;transition:opacity .25s}
 </style>
 <dialog id="dlg"><div class="dlg"><h2 id="dT"></h2><p id="dP"></p><div id="dX"></div><div class="row" id="dB"></div></div></dialog>
-<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg"></p><div class="scan"><video id="vinVid" playsinline muted autoplay></video><i id="vinBox"></i><div class="vst" id="vinSt"></div><button class="shut" id="vinShot" type="button" aria-label="Auslösen"></button><button class="torch" id="vinTorch" type="button" hidden>Licht</button></div><div class="row"><label class="btn photo" for="vinPhoto">Bild aus Galerie</label><input id="vinPhoto" type="file" accept="image/*" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
+<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg"></p><div class="scan"><video id="vinVid" playsinline muted autoplay></video><i id="vinBox"></i><div class="vst" id="vinSt"></div><button class="shut" id="vinShot" type="button" aria-label="Auslösen"></button><button class="torch" id="vinTorch" type="button" hidden>Licht</button><div class="flash" id="vinFlash"></div><label class="zoomr" id="vinZoomW" hidden>Zoom<input type="range" id="vinZoom"></label></div><div class="row"><label class="btn photo" for="vinPhoto">Bild aus Galerie</label><input id="vinPhoto" type="file" accept="image/*" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
 <dialog id="sigDlg"><div class="dlg"><h2>Unterschrift</h2><p>Mit Finger oder Stift im weissen Feld unterschreiben.</p><canvas class="pad" id="pad"></canvas><div class="row"><button class="btn ghost" id="padClr">Löschen</button><button class="btn" id="padNo">Abbrechen</button><button class="btn pri" id="padOk">Übernehmen</button></div></div></dialog>
 <div class="toast" id="toast" hidden></div>
 
@@ -542,7 +547,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 D';
+const APPV='Version 8.12.2026 E';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
@@ -550,7 +555,7 @@ function vinCheck(v){let s=0;for(let k=0;k<17;k++){const c=v[k];const n=/\d/.tes
 function vinCands(txt){const out=[];for(const line of String(txt||'').toUpperCase().split(/\n/)){const s=line.replace(/[^A-Z0-9]/g,'').replace(/O/g,'0').replace(/Q/g,'0').replace(/I/g,'1');
     for(let k=0;k+17<=s.length;k++){const v=s.slice(k,k+17);if(/^[A-HJ-NPR-Z0-9]{17}$/.test(v)&&/[A-Z]/.test(v)&&/\d{4}$/.test(v))out.push(v)}}return out}
 function pickVin(raw){const c=vinCands(raw);return c.find(vinCheck)||c[0]||null}
-let vinStream=null,vinTimer=null,ocrW=null,ocrP=null,lastCand=null,vinDone=false;
+let shooting=false,vinStream=null,vinTimer=null,ocrW=null,ocrP=null,lastCand=null,vinDone=false;
 function stopScan(){clearInterval(vinTimer);vinTimer=null;if(vinStream){vinStream.getTracks().forEach(t=>t.stop());vinStream=null}const v=$('#vinVid');if(v)v.srcObject=null}
 function useVin(v){if(vinDone)return;vinDone=true;stopScan();$('#vinDlg').close();for(const f of cur.fields)if(f.type==='text'&&VINRE.test(f.name))cur.vals[f.name]=v;
   for(const e of document.querySelectorAll('.fl [data-n]'))if(VINRE.test(e.dataset.n)&&'value' in e)e.value=v;saveDraft();toast('VIN übernommen: '+v+'. Bitte kurz vergleichen.',5000)}
@@ -579,18 +584,31 @@ async function scanVin(){
   $('#vinPhoto').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;st.textContent='Bild wird gelesen …';
     try{const bmp=await createImageBitmap(fl);if(bd){const r=await bd.detect(bmp);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)return useVin(v)}
       seen.clear();const c=prep(bmp,0,0,bmp.width,bmp.height);const t=await readBoth(c);vote(t);const v=best(1,0)||noCheck(t);if(v)useVin(v);else st.textContent='Im Bild wurde keine VIN gefunden.'}catch(err){st.textContent='Bild konnte nicht gelesen werden.'}};
-  $('#vinShot').onclick=async()=>{if(!vinStream||!vid.videoWidth){st.textContent=vinStream?'Kamerabild ist noch nicht bereit. Bitte kurz warten.':'Die Kamera ist noch nicht gestartet. Hat Chrome nach der Kamera Erlaubnis gefragt?';return}if(!ocrW&&!bd){st.textContent='Texterkennung wird noch geladen. Bitte kurz warten.';return}st.textContent='Lese Bild …';try{const [sx,sy,sw,sh]=boxCrop(vid);
-    if(bd){const r=await bd.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)return useVin(v)}
-    const t=await readBoth(prep(vid,sx,sy,sw,sh))+'\n'+await readImg(prep(vid,0,0,vid.videoWidth,vid.videoHeight),'11');vote(t,2);const v=best(1,0)||noCheck(t);if(v)useVin(v);else st.textContent='Keine VIN erkannt. Näher, gerader und ruhig halten.'}catch(e){st.textContent='Bild konnte nicht gelesen werden.'}};
+  $('#vinShot').onclick=async()=>{if(!vinStream||!vid.videoWidth){st.textContent=vinStream?'Kamerabild ist noch nicht bereit. Bitte kurz warten.':'Die Kamera ist noch nicht gestartet. Hat Chrome nach der Kamera Erlaubnis gefragt?';return}
+    if(!ocrW&&!bd){st.textContent='Texterkennung wird noch geladen. Bitte kurz warten.';return}if(shooting)return;shooting=true;const sb=$('#vinShot');sb.disabled=true;
+    const loc=new Map(),eu=new Map(),N=4;
+    const add=t=>{for(const v of new Set(vinCands(t).filter(vinCheck))){loc.set(v,(loc.get(v)||0)+1);seen.set(v,(seen.get(v)||0)+1)}const n=noCheck(t);if(n)eu.set(n,(eu.get(n)||0)+1)};
+    const pick=m=>{const s=[...loc].sort((x,y)=>y[1]-x[1]);return s.length&&s[0][1]>=m&&(!s[1]||s[0][1]>s[1][1])?s[0][0]:null};
+    try{for(let k=0;k<N&&!vinDone;k++){st.textContent='Foto '+(k+1)+' von '+N+' … ruhig halten';const fl=$('#vinFlash');fl.classList.add('on');setTimeout(()=>fl.classList.remove('on'),60);
+        const fr=el('canvas');fr.width=vid.videoWidth;fr.height=vid.videoHeight;fr.getContext('2d').drawImage(vid,0,0);
+        if(bd){try{const r=await bd.detect(fr);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)return useVin(v)}catch(e){}}
+        if(!ocrW)continue;const [sx,sy,sw,sh]=boxCrop(vid),c=prep(fr,sx,sy,sw,sh);
+        add(await readImg(c,'6'));let v=pick(2);if(v)return useVin(v);
+        add(await readImg(c,'11'));v=pick(2);if(v)return useVin(v);
+        await new Promise(r=>setTimeout(r,120))}
+      const v=pick(1)||[...eu].sort((x,y)=>y[1]-x[1]).find(([,n])=>n>=2)?.[0];
+      if(v)useVin(v);else st.textContent='Keine VIN erkannt. Näher heran oder Zoom nutzen, Spiegelungen vermeiden und nochmals drücken.'}
+    catch(e){st.textContent='Bild konnte nicht gelesen werden.'}finally{shooting=false;sb.disabled=false}};
   try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw {name:'NichtUnterstuetzt'};
     vinStream=await Promise.race([navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}),new Promise((_,rej)=>setTimeout(()=>rej({name:'Zeitüberschreitung'}),15000))]);}
   catch(e){const n=e&&e.name;st.textContent='';msg.textContent=n==='NotAllowedError'?'Der Kamerazugriff ist blockiert. In Chrome auf das Symbol links neben der Adresse tippen, Berechtigungen öffnen und Kamera erlauben. Oder „Bild aus Galerie“ verwenden.':'Die Kamera konnte nicht gestartet werden ('+(n||'Fehler')+'). Sie können „Bild aus Galerie“ verwenden.';$('#vinShot').hidden=true;return}
   if(vinDone){stopScan();return}
   vid.srcObject=vinStream;try{await vid.play()}catch(e){st.textContent='Kamerabild konnte nicht abgespielt werden ('+(e&&e.name)+').'}
   const tr=vinStream.getVideoTracks()[0];try{const cap=tr.getCapabilities?tr.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    const zw=$('#vinZoomW');zw.hidden=true;if(cap.zoom&&cap.zoom.max>cap.zoom.min){const z=$('#vinZoom');z.min=cap.zoom.min;z.max=Math.min(cap.zoom.max,cap.zoom.min*8);z.step=cap.zoom.step||.1;z.value=cap.zoom.min;zw.hidden=false;z.oninput=()=>tr.applyConstraints({advanced:[{zoom:+z.value}]}).catch(()=>{})}
     if(cap.torch){const t=$('#vinTorch');t.hidden=false;t.setAttribute('aria-pressed','false');t.onclick=()=>{const on=t.getAttribute('aria-pressed')!=='true';tr.applyConstraints({advanced:[{torch:on}]}).then(()=>t.setAttribute('aria-pressed',on)).catch(()=>{})}}}catch(e){}
   st.textContent=ocrW?'Suche VIN …':'Texterkennung wird geladen …';
-  let busy=false;vinTimer=setInterval(async()=>{if(busy||!vinStream||!vid.videoWidth||vinDone)return;busy=true;
+  let busy=false;vinTimer=setInterval(async()=>{if(busy||shooting||!vinStream||!vid.videoWidth||vinDone)return;busy=true;
     try{if(bd){const r=await bd.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v){useVin(v);return}}
       if(ocrW){const [sx,sy,sw,sh]=boxCrop(vid);const t=await readImg(prep(vid,sx,sy,sw,sh),(psmT++%2)?'11':'6');vote(t);const n=noCheck(t);if(n)euro.set(n,(euro.get(n)||0)+1);
       const v=best(3,2)||[...euro].find(([k,c])=>c>=4)?.[0];if(v){useVin(v);return}if(seen.size)st.textContent='VIN erkannt, prüfe …'}}catch(e){}finally{busy=false}},400);
