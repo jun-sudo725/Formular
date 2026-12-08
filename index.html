@@ -56,7 +56,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .drop{outline:3px dashed var(--acc);outline-offset:6px;border-radius:16px}
 .note{font-size:13px;color:var(--mute);margin-top:24px}
 .h2{font-size:24px;font-weight:600;margin:8px 0 2px}
-#doneBox{margin-bottom:36px}
+#doneBox{margin-top:44px}
 #formsH{margin-bottom:14px}
 .done{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .dr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 14px;border-top:1px solid var(--line)}
@@ -71,10 +71,11 @@ button,input,select,textarea{font:inherit;color:inherit}
     <label class="btn pri" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>PDF hochladen</label>
     <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
   </header>
-  <section id="doneBox"><h2 class="h2">Verlauf</h2><p class="sub">Die letzten 5 ausgefüllten Formulare.</p><div id="done" class="done"></div></section>
+  
   <h2 class="h2" id="formsH">Formulare</h2>
   <div id="grid" class="grid"></div>
   
+  <section id="doneBox"><h2 class="h2">Verlauf</h2><p class="sub">Die letzten 5 ausgefüllten Formulare.</p><div id="done" class="done"></div></section>
   <p class="note" id="where"></p>
 </main>
 
@@ -550,7 +551,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 H';
+const APPV='Version 8.12.2026 I';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
