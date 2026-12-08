@@ -110,6 +110,7 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 .vinb{position:absolute;z-index:2;display:grid;place-items:center;border:0;border-radius:6px;background:var(--acc);color:#fff;cursor:pointer;padding:0}
 .vinb svg{width:70%;height:70%}
 .vinb::after{content:'';position:absolute;inset:-6px}
+.btn.photo{background:#fff;color:#111;border-color:#cfd2d7;margin-right:auto}
 .scan{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:12px;overflow:hidden}
 .scan video{width:100%;height:100%;object-fit:cover;display:block}
 .scan i{position:absolute;left:8%;right:8%;top:42%;height:16%;border:3px solid var(--acc);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
@@ -153,7 +154,7 @@ dialog::backdrop{background:rgba(10,12,15,.55)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:99;max-width:92vw;font-weight:500;transition:opacity .25s}
 </style>
 <dialog id="dlg"><div class="dlg"><h2 id="dT"></h2><p id="dP"></p><div id="dX"></div><div class="row" id="dB"></div></div></dialog>
-<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg">Barcode der VIN in den Rahmen halten, zum Beispiel am Typenschild oder an der Windschutzscheibe.</p><div class="scan"><video id="vinVid" playsinline muted></video><i></i></div><div class="row"><label class="btn ghost" for="vinPhoto">Foto verwenden</label><input id="vinPhoto" type="file" accept="image/*" capture="environment" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
+<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg">Barcode der VIN in den Rahmen halten, zum Beispiel am Typenschild oder an der Windschutzscheibe.</p><div class="scan"><video id="vinVid" playsinline muted></video><i></i></div><div class="row"><label class="btn photo" for="vinPhoto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto aufnehmen</label><input id="vinPhoto" type="file" accept="image/*" capture="environment" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
 <dialog id="sigDlg"><div class="dlg"><h2>Unterschrift</h2><p>Mit Finger oder Stift im weissen Feld unterschreiben.</p><canvas class="pad" id="pad"></canvas><div class="row"><button class="btn ghost" id="padClr">Löschen</button><button class="btn" id="padNo">Abbrechen</button><button class="btn pri" id="padOk">Übernehmen</button></div></div></dialog>
 <div class="toast" id="toast" hidden></div>
 
@@ -514,7 +515,7 @@ async function scanVin(){
   $('#vinPhoto').onchange=async e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;try{const bmp=await createImageBitmap(fl);const r=await det.detect(bmp);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)useVin(v);else $('#vinMsg').textContent='Auf dem Foto wurde kein VIN Barcode erkannt. Bitte näher und gerader fotografieren.'}catch(err){$('#vinMsg').textContent='Foto konnte nicht gelesen werden.'}};
   try{vinStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false});vid.srcObject=vinStream;await vid.play();
     let busy=false;vinTimer=setInterval(async()=>{if(busy||!vinStream)return;busy=true;try{const r=await det.detect(vid);const v=r.map(x=>pickVin(x.rawValue)).find(Boolean);if(v)useVin(v)}catch(e){}busy=false},250)}
-  catch(e){$('#vinMsg').textContent='Kamera nicht verfügbar. Tippen Sie auf „Foto verwenden“ und fotografieren Sie den Barcode.'}
+  catch(e){$('#vinMsg').textContent='Kamera nicht verfügbar. Tippen Sie auf „Foto aufnehmen“ und fotografieren Sie den Barcode.'}
 }
 /* ---------- Offline ---------- */
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
