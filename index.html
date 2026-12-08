@@ -392,10 +392,10 @@ function sync(name,src){for(const e of document.querySelectorAll('.fl [data-n]')
 
 /* ---------- Stift ---------- */
 /* ---------- Zoom ---------- */
-let zoom=Math.min(3,Math.max(1,+(ls('zoom')||1)));
+let zoom=Math.min(3,Math.max(1,+(ls('zoom2')||1.2)));
 async function setZoom(z,cx,cy){z=Math.min(3,Math.max(1,Math.round(z*20)/20));if(Math.abs(z-zoom)<.01||!cur)return;
   const host=$('#pages'),r=host.getBoundingClientRect();cx=cx??r.left+r.width/2;cy=cy??innerHeight/2;
-  const fx=(host.scrollLeft+cx-r.left)/host.scrollWidth,fy=(scrollY+cy)/document.documentElement.scrollHeight,old=zoom;zoom=z;ls('zoom',z);
+  const fx=(host.scrollLeft+cx-r.left)/host.scrollWidth,fy=(scrollY+cy)/document.documentElement.scrollHeight,old=zoom;zoom=z;ls('zoom2',z);
   await renderPages();host.scrollLeft=fx*host.scrollWidth-(cx-r.left);window.scrollTo(0,fy*document.documentElement.scrollHeight-cy)}
 $('#zIn').onclick=()=>setZoom(zoom+.25);$('#zOut').onclick=()=>setZoom(zoom-.25);
 {let d0=0,mid=null,ratio=1;const host=$('#pages'),dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
@@ -551,7 +551,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 I';
+const APPV='Version 8.12.2026 J';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
