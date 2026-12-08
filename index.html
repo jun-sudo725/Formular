@@ -85,7 +85,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .dot{width:26px;height:26px;border-radius:50%;border:3px solid transparent;display:block}
 .seg button[aria-pressed=true] .dot{border-color:var(--bg)}
 .hint{width:100%;font-size:13px;color:var(--mute);padding:0 6px}
-.pages{padding:20px max(2vw,10px) 80px;display:flex;flex-direction:column;align-items:center;gap:20px}
+.pages{padding:20px max(2vw,10px) 80px;display:flex;flex-direction:column;align-items:flex-start;gap:20px;overflow-x:auto;touch-action:pan-x pan-y}
+.pages .pg{margin-inline:auto;flex:none}
+.zl{min-width:58px;text-align:center;font-weight:500;font-variant-numeric:tabular-nums;font-size:14px;align-self:center}
 .pg{position:relative;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.08);color:#111}
 .pg>canvas{display:block}
 .pg .fl,.pg .ink{position:absolute;inset:0}
@@ -115,6 +117,7 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
       <button data-c="#0a2fb8" aria-pressed="true" aria-label="Blau"><span class="dot" style="background:#0a2fb8"></span></button>
       <button data-c="#111111" aria-pressed="false" aria-label="Schwarz"><span class="dot" style="background:#111"></span></button>
     </div>
+    <div class="seg" role="group" aria-label="Zoom"><button id="zOut" aria-label="Verkleinern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><span class="zl" id="zLbl">100 %</span><button id="zIn" aria-label="Vergrössern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button></div>
     <button class="btn" id="allok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12.5l4 4L15 8M11 16.5l1 0L21 8"/></svg>Alles OK</button>
     <button class="btn" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Rückgängig</button>
     <button class="btn" id="clear">Leeren</button>
@@ -317,8 +320,9 @@ async function openForm(f){
 let saveT;function saveDraft(){clearTimeout(saveT);saveT=setTimeout(()=>{if(cur)ls('draft:'+cur.id,{vals:cur.vals,ink:cur.ink,sigs:cur.sigs})},400)}
 
 async function renderPages(){
-  const host=$('#pages'),W=Math.min(host.clientWidth-24,1000),dpr=Math.min(window.devicePixelRatio||1,2.5);
-  host.innerHTML='';
+  const host=$('#pages'),W=Math.round(Math.min(host.clientWidth-24,1000)*zoom),dpr=Math.min(window.devicePixelRatio||1,2.5,4096/W);
+  $('#zLbl').textContent=Math.round(zoom*100)+' %';
+  const keepH=host.offsetHeight;host.style.minHeight=keepH+'px';host.innerHTML='';
   for(let i=0;i<cur.pdf.numPages;i++){
     const p=await cur.pdf.getPage(i+1),v1=p.getViewport({scale:1}),vp=p.getViewport({scale:W/v1.width});
     const pg=el('div','pg');pg.style.width=vp.width+'px';pg.style.height=vp.height+'px';
@@ -329,6 +333,7 @@ async function renderPages(){
     for(const f of cur.fields.filter(f=>f.page===i))fl.append(fieldEl(f,vp));
     setupInk(ink,i,vp);drawInk(ink,i);
   }
+  host.style.minHeight='';
 }
 function fieldEl(f,vp){
   const r=vp.convertToViewportRectangle(f.rect),x=Math.min(r[0],r[2]),y=Math.min(r[1],r[3]),w=Math.abs(r[2]-r[0]),h=Math.abs(r[3]-r[1]);
@@ -346,6 +351,17 @@ function fieldEl(f,vp){
 function sync(name,src){for(const e of document.querySelectorAll('.fl [data-n]')){if(e.dataset.n!==name||e===src)continue;if(e._upd)e._upd();else if('value' in e&&e.tagName!=='BUTTON')e.value=cur.vals[name]||''}}
 
 /* ---------- Stift ---------- */
+/* ---------- Zoom ---------- */
+let zoom=Math.min(3,Math.max(1,+(ls('zoom')||1)));
+async function setZoom(z,cx,cy){z=Math.min(3,Math.max(1,Math.round(z*20)/20));if(Math.abs(z-zoom)<.01||!cur)return;
+  const host=$('#pages'),r=host.getBoundingClientRect();cx=cx??r.left+r.width/2;cy=cy??innerHeight/2;
+  const fx=(host.scrollLeft+cx-r.left)/host.scrollWidth,fy=(scrollY+cy)/document.documentElement.scrollHeight,old=zoom;zoom=z;ls('zoom',z);
+  await renderPages();host.scrollLeft=fx*host.scrollWidth-(cx-r.left);window.scrollTo(0,fy*document.documentElement.scrollHeight-cy)}
+$('#zIn').onclick=()=>setZoom(zoom+.25);$('#zOut').onclick=()=>setZoom(zoom-.25);
+{let d0=0,mid=null,ratio=1;const host=$('#pages'),dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+  host.addEventListener('touchstart',e=>{if(e.touches.length===2&&mode==='type'){d0=dist(e.touches);ratio=1;mid=[(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2];const r=host.getBoundingClientRect();host.style.transformOrigin=(mid[0]-r.left+host.scrollLeft)+'px '+(mid[1]-r.top)+'px'}},{passive:true});
+  host.addEventListener('touchmove',e=>{if(!d0||e.touches.length!==2)return;e.preventDefault();ratio=Math.min(3/zoom,Math.max(1/zoom,dist(e.touches)/d0));host.style.transform='scale('+ratio+')'},{passive:false});
+  host.addEventListener('touchend',e=>{if(!d0||e.touches.length)return;const z=zoom*ratio;d0=0;host.style.transform='';if(Math.abs(ratio-1)>.05)setZoom(z,mid[0],mid[1])});}
 function setMode(m){mode=m;$('#mType').setAttribute('aria-pressed',m==='type');$('#mPen').setAttribute('aria-pressed',m==='pen');$('#pages').classList.toggle('pen',m==='pen');$('#colors').hidden=m!=='pen';
   $('#hint').textContent=m==='pen'?'Stift aktiv: überall schreiben. Zum Blättern und Ausfüllen zurück auf „Tippen“.':'Felder antippen und ausfüllen. Für Notizen und Unterschriften auf „Stift“ wechseln.'}
 $('#mType').onclick=()=>setMode('type');$('#mPen').onclick=()=>setMode('pen');
