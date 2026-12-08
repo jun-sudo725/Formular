@@ -357,7 +357,8 @@ function setupInk(cv,i,vp){
 $('#undo').onclick=()=>{const i=hist.pop();if(i===undefined){toast('Nichts zum Rückgängig machen.');return}cur.ink[i].pop();drawInk(document.querySelectorAll('.pg .ink')[i],i);saveDraft()};
 $('#clear').onclick=async()=>{const v=await ask('Formular leeren?','Alle Eingaben, Kreuzchen, Notizen und Unterschriften werden entfernt.',[['Abbrechen',null],['Leeren','ok','pri']]);if(v!=='ok')return;resetForm()};
 function resetForm(){cur.vals={...cur.init};cur.ink={};cur.sigs={};hist=[];ls('draft:'+cur.id,null);renderPages()}
-$('#back').onclick=()=>{cur=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib()};
+function dirty(){if(!cur)return false;if(Object.keys(cur.sigs).length||Object.values(cur.ink).some(a=>a.length))return true;return Object.keys(cur.vals).some(k=>String(cur.vals[k]??'')!==String(cur.init[k]??''))}
+$('#back').onclick=async()=>{if(dirty()){const v=await ask('Eingaben verwerfen?','Das Formular wurde noch nicht gespeichert.',[['Weiter ausfüllen',null],['Verwerfen','ok','pri']]);if(v!=='ok')return;ls('draft:'+cur.id,null)}cur=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib()};
 let rz,lastW=window.innerWidth;window.addEventListener('resize',()=>{if(Math.abs(window.innerWidth-lastW)<4)return;clearTimeout(rz);rz=setTimeout(()=>{lastW=window.innerWidth;const a=document.activeElement;if(a&&a.classList&&a.classList.contains('f'))return;if(cur&&!$('#ed').hidden)renderPages()},300)});
 
 /* ---------- Unterschrift ---------- */
@@ -417,8 +418,8 @@ $('#save').onclick=async()=>{
   if(v!=='ok')return;
   btn.disabled=true;toast('PDF wird erstellt …',20000);
   try{const bytes=await buildPdf();let fn=(inp.value.trim()||cur.name).replace(/[\\/:*?"<>|]/g,' ');if(!/\.pdf$/i.test(fn))fn+='.pdf';
-    saveFile(fn,bytes);toast('Gespeichert unter Download: '+fn,5000);
-    const n=await ask('Gespeichert','„'+fn+'“ liegt jetzt im Ordner Download. Formular für den nächsten Kunden leeren?',[['Behalten',null],['Leeren','ok','pri']]);if(n==='ok')resetForm();
+    saveFile(fn,bytes);
+    resetForm();toast('Als Kopie gespeichert: '+fn+'. Das Formular ist wieder leer.',6000);
   }catch(e){const c=e&&e.code;toast(c==='declined'?'Speichern abgebrochen.':c==='host_unavailable'?'Die Claude App kann keine Dateien speichern. Bitte im Browser öffnen.':'Speichern fehlgeschlagen ('+(c||e.message||'Fehler')+').',6000);console.error(e)}
   finally{btn.disabled=false}
 };
