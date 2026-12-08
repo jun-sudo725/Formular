@@ -116,8 +116,6 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
 .vst{position:absolute;left:0;right:0;top:10px;text-align:center;color:#fff;font-size:14px;font-weight:500;text-shadow:0 1px 3px #000}
 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
 .flash.on{opacity:.55;transition:none}
-.zoomr{position:absolute;left:12px;bottom:24px;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.9);color:#111;border-radius:22px;padding:0 14px;min-height:44px;font-weight:600;font-size:14px}
-.zoomr input{width:min(160px,28vw);accent-color:var(--acc)}
 .shut[disabled]{opacity:.5}
 .torch{position:absolute;right:12px;bottom:24px;min-height:44px;padding:0 14px;border-radius:22px;border:0;background:rgba(255,255,255,.9);color:#111;font-weight:600}
 .torch[aria-pressed=true]{background:var(--acc);color:#fff}
@@ -170,7 +168,7 @@ dialog::backdrop{background:rgba(10,12,15,.55)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:99;max-width:92vw;font-weight:500;transition:opacity .25s}
 </style>
 <dialog id="dlg"><div class="dlg"><h2 id="dT"></h2><p id="dP"></p><div id="dX"></div><div class="row" id="dB"></div></div></dialog>
-<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg"></p><div class="scan"><video id="vinVid" playsinline muted autoplay></video><i id="vinBox"></i><div class="vst" id="vinSt"></div><button class="shut" id="vinShot" type="button" aria-label="Auslösen"></button><button class="torch" id="vinTorch" type="button" hidden>Licht</button><div class="flash" id="vinFlash"></div><label class="zoomr" id="vinZoomW" hidden>Zoom<input type="range" id="vinZoom"></label></div><div class="row"><label class="btn photo" for="vinPhoto">Bild aus Galerie</label><input id="vinPhoto" type="file" accept="image/*" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
+<dialog id="vinDlg"><div class="dlg"><h2>VIN scannen</h2><p id="vinMsg"></p><div class="scan"><video id="vinVid" playsinline muted autoplay></video><i id="vinBox"></i><div class="vst" id="vinSt"></div><button class="shut" id="vinShot" type="button" aria-label="Auslösen"></button><button class="torch" id="vinTorch" type="button" hidden>Licht</button><div class="flash" id="vinFlash"></div></div><div class="row"><label class="btn photo" for="vinPhoto">Bild aus Galerie</label><input id="vinPhoto" type="file" accept="image/*" hidden><button class="btn" id="vinNo">Abbrechen</button></div></div></dialog>
 <dialog id="sigDlg"><div class="dlg"><h2>Unterschrift</h2><p>Mit Finger oder Stift im weissen Feld unterschreiben.</p><canvas class="pad" id="pad"></canvas><div class="row"><button class="btn ghost" id="padClr">Löschen</button><button class="btn" id="padNo">Abbrechen</button><button class="btn pri" id="padOk">Übernehmen</button></div></div></dialog>
 <div class="toast" id="toast" hidden></div>
 
@@ -547,7 +545,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 8.12.2026 E';
+const APPV='Version 8.12.2026 F';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
@@ -597,7 +595,7 @@ async function scanVin(){
         add(await readImg(c,'11'));v=pick(2);if(v)return useVin(v);
         await new Promise(r=>setTimeout(r,120))}
       const v=pick(1)||[...eu].sort((x,y)=>y[1]-x[1]).find(([,n])=>n>=2)?.[0];
-      if(v)useVin(v);else st.textContent='Keine VIN erkannt. Näher heran oder Zoom nutzen, Spiegelungen vermeiden und nochmals drücken.'}
+      if(v)useVin(v);else st.textContent='Keine VIN erkannt. Etwas näher heran, Spiegelungen vermeiden und nochmals drücken.'}
     catch(e){st.textContent='Bild konnte nicht gelesen werden.'}finally{shooting=false;sb.disabled=false}};
   try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw {name:'NichtUnterstuetzt'};
     vinStream=await Promise.race([navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}),new Promise((_,rej)=>setTimeout(()=>rej({name:'Zeitüberschreitung'}),15000))]);}
@@ -605,7 +603,6 @@ async function scanVin(){
   if(vinDone){stopScan();return}
   vid.srcObject=vinStream;try{await vid.play()}catch(e){st.textContent='Kamerabild konnte nicht abgespielt werden ('+(e&&e.name)+').'}
   const tr=vinStream.getVideoTracks()[0];try{const cap=tr.getCapabilities?tr.getCapabilities():{};if(cap.focusMode&&cap.focusMode.includes('continuous'))tr.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
-    const zw=$('#vinZoomW');zw.hidden=true;if(cap.zoom&&cap.zoom.max>cap.zoom.min){const z=$('#vinZoom');z.min=cap.zoom.min;z.max=Math.min(cap.zoom.max,cap.zoom.min*8);z.step=cap.zoom.step||.1;z.value=cap.zoom.min;zw.hidden=false;z.oninput=()=>tr.applyConstraints({advanced:[{zoom:+z.value}]}).catch(()=>{})}
     if(cap.torch){const t=$('#vinTorch');t.hidden=false;t.setAttribute('aria-pressed','false');t.onclick=()=>{const on=t.getAttribute('aria-pressed')!=='true';tr.applyConstraints({advanced:[{torch:on}]}).then(()=>t.setAttribute('aria-pressed',on)).catch(()=>{})}}}catch(e){}
   st.textContent=ocrW?'Suche VIN …':'Texterkennung wird geladen …';
   let busy=false;vinTimer=setInterval(async()=>{if(busy||shooting||!vinStream||!vid.videoWidth||vinDone)return;busy=true;
