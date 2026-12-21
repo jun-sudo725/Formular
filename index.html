@@ -158,7 +158,6 @@ textarea.f{resize:none;line-height:1.25;padding-top:2px}
     <button class="btn pri save" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>PDF speichern</button>
   </div>
   <div class="pages" id="pages"></div>
-  <button class="nextb" id="nextB" type="button"><span id="nextN"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
 </section>
 
 <style>
@@ -349,7 +348,7 @@ async function openForm(f){
     cur={id:f.id,name:f.name,bytes,fields,init,pdf,vals:{...init,...(dr.vals||{})},ink:dr.ink||{},sigs:dr.sigs||{}};
     for(const x of fields)if(x.type==='text'&&/datum|date/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=today();
     {const model=f.name.trim().split(/\s+/)[0];for(const x of fields)if(x.type==='text'&&/modell|model|fahrzeugtyp/i.test(x.name)&&!String(cur.vals[x.name]||'').trim())cur.vals[x.name]=model;}
-    hist=[];order=null;lastKey=null;setMode('type');await renderPages();
+    hist=[];order=null;lastKey=null;setMode('type');await renderPages();autoCtx().catch(()=>{});
     if(dr.vals||dr.ink||dr.sigs)toast('Ihr letzter Entwurf wurde wiederhergestellt.');
   }catch(e){console.error(e);$('#pages').innerHTML='';const m=el('div','loading');m.textContent='Das Formular konnte nicht geöffnet werden.';$('#pages').append(m)}
 }
@@ -378,7 +377,7 @@ function fieldEl(f,vp){
     e.oninput=()=>{cur.vals[f.name]=e.value;sync(f.name,e);saveDraft();updNext()};e.onfocus=()=>{lastKey=itemKey(f.name)};if(!f.multi){e.enterKeyHint='next';e.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();lastKey=itemKey(f.name);goNext()}}}}
   else if(f.type==='check'||f.type==='radio'){e=el('button','f cb'+(f.type==='radio'?' rb':''));e.type='button';e.innerHTML=f.type==='radio'?DOTSVG:CHECK;
     const on=()=>f.type==='check'?!!cur.vals[f.name]:cur.vals[f.name]===f.opt;e.setAttribute('aria-pressed',on());e._upd=()=>e.setAttribute('aria-pressed',on());
-    e.onclick=()=>{lastKey=itemKey(f.name);if(f.type==='check'){cur.vals[f.name]=!cur.vals[f.name];if(cur.vals[f.name])for(const t of twins(f.name)){cur.vals[t]=false;sync(t)}}else cur.vals[f.name]=on()?'':f.opt;sync(f.name);saveDraft()}}
+    e.onclick=()=>{lastKey=itemKey(f.name);if(f.type==='check'){cur.vals[f.name]=!cur.vals[f.name];if(cur.vals[f.name]){for(const t of twins(f.name)){cur.vals[t]=false;sync(t)}const cx=cur.ctx&&cur.ctx[f.name];if(cx&&cx.q.length)for(const o of cx.band){const k=o.f.name,co=cur.ctx[k];if(co&&co.q===cx.q&&cur.vals[k]){cur.vals[k]=false;sync(k)}}}}else cur.vals[f.name]=on()?'':f.opt;sync(f.name);saveDraft()}}
   else if(f.type==='select'){e=el('select','f');e.innerHTML='<option value=""></option>';for(const o of f.opts){const op=el('option');op.value=op.textContent=o;e.append(op)}e.value=cur.vals[f.name]||'';e.onchange=()=>{cur.vals[f.name]=e.value;sync(f.name,e);saveDraft()}}
   else{e=el('button','f sig');e.type='button';const s=cur.sigs[f.name];if(s){const im=el('img');im.src=s;im.alt='Unterschrift';e.append(im)}else e.textContent='Hier unterschreiben';e.onclick=()=>{lastKey=itemKey(f.name);sigPad(f.name)}}
   e.dataset.n=f.name;e.style.left=x+'px';e.style.top=y+'px';e.style.width=w+'px';e.style.height=h+'px';
@@ -533,7 +532,7 @@ function goNext(){if(!cur)return;if(!order)buildOrder();const empt=order.filter(
   e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center',inline:'center'});
   for(const x of els){x.classList.remove('hl');void x.offsetWidth;x.classList.add('hl');setTimeout(()=>x.classList.remove('hl'),1500)}
   if((it.kind==='text'||it.kind==='select')&&mode==='type')setTimeout(()=>e.focus({preventScroll:true}),350)}
-$('#nextB').onclick=goNext;
+
 /* ---------- Alles OK ---------- */
 function twins(name){const norm=s=>s.replace(/[_.\-]+/g,' ').toLowerCase(),n=norm(name),out=[];
   const swap=n.replace(/(^|[^a-z])(ja|ok|io)([^a-z]|$)/,'$1#$3'),swap2=n.replace(/(^|[^a-z])(nein|nio)([^a-z]|$)/,'$1#$3');
@@ -543,20 +542,60 @@ function twins(name){const norm=s=>s.replace(/[_.\-]+/g,' ').toLowerCase(),n=nor
   return [...new Set(out)]}
 const NEG=/(^|[^a-z])(nein|nio|n\.i\.o|nicht|no|maengel|mängel|defekt|fehlt|schlecht)([^a-z]|$)/i, POS=/(^|[^a-z])(ja|ok|io|i\.o|erledigt|gut|vorhanden|in ordnung|yes)([^a-z]|$)/i;
 const INV=/scepter|serviceaktion|service ?aktion|kampagne|campaign|recall|r(ue|ü)ckruf|(^|[^a-z])dtc|fehlerspeicher|fehlercode/i;
+/* Regeln für „Alles OK“: Frage (Text links vom Kästchen) und richtige Antwort (Text rechts vom Kästchen) */
+const AUTO=[
+  {q:/serviceaktion|scepter/i,opt:/^nein/i},
+  {q:/xsmart|(^|\W)cid(\W|$)|oc\s*version/i,opt:/^letzte/i},
+  {q:/diagnoseger/i,any:1},
+  {q:/steuerger|fahrzeugversion|softwareversion|(^|\W)xds(\W|$)/i,opt:/^alle/i},
+  {q:/regionscode/i,opt:/^erledigt/i},
+  {q:/typenschild/i,opt:/^ja/i},
+  {q:/kartenversion/i,opt:/^letzte/i},
+  {q:/e\W?call/i,opt:/^ja/i},
+  {q:/(^|\W)dtc/i,opt:/^nein/i},
+  {q:/karosserie|karrosserie/i,opt:/^ja/i},
+  {q:/aussenfl|außenfl|sauberkeit|kratzer/i,opt:/^ja/i}];
+const OPTW=/^(ja|nein|letzte|erledigt|ok|i\.?o\.?|n\.?i\.?o\.?|alle|yes|no)\b/i;
+async function autoCtx(){if(cur.ctx)return cur.ctx;const ctx={};
+  for(let p=0;p<cur.pdf.numPages;p++){const pg=await cur.pdf.getPage(p+1),tc=await pg.getTextContent();
+    const items=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>{const h=t.height||Math.hypot(t.transform[2],t.transform[3])||8,s=t.str.replace(/^[\s☐□■▢❑]+/,'').trim(),x=t.transform[4];return{s,x,x2:x+(t.width||0),y:t.transform[5]+h*.35}}).filter(t=>t.s);
+    const boxes=cur.fields.filter(f=>f.page===p&&f.type==='check').map(f=>({f,x0:f.rect[0],x1:f.rect[2],y:(f.rect[1]+f.rect[3])/2}));
+    for(const b of boxes){const band=boxes.filter(o=>o!==b&&Math.abs(o.y-b.y)<8);
+      const nextX=Math.min(Infinity,...band.filter(o=>o.x0>b.x0).map(o=>o.x0)),prevX=Math.max(-1e9,...band.filter(o=>o.x0<b.x0).map(o=>o.x1));
+      const right=items.filter(t=>t.x>=b.x0-4&&t.x<Math.min(nextX,b.x1+400));
+      const line0=right.filter(t=>Math.abs(t.y-b.y)<6).sort((u,v)=>u.x-v.x),line=[];for(const t of line0){if(line.length&&t.x>line[line.length-1].x2+10)break;if(!line.length&&t.x>b.x1+25)break;line.push(t)}
+      const lx=line.length?line[0].x:b.x1+2,lab=[...line];let ly=b.y;
+      for(const t of right.filter(t=>t.y<b.y-4&&Math.abs(t.x-lx)<6).sort((u,v)=>v.y-u.y)){if(ly-t.y>13)break;lab.push(t);ly=t.y}
+      const opt=lab.map(t=>t.s).join(' ');
+      const q=items.filter(t=>t.x2<=b.x0+2&&t.x>=prevX-2&&Math.abs(t.y-b.y)<=32&&!OPTW.test(t.s)).map(t=>({s:t.s,d:Math.abs(t.y-b.y)}));
+      ctx[b.f.name]={opt,q,b,band}}
+    for(const b of boxes.sort((u,v)=>u.x0-v.x0)){const c=ctx[b.f.name];if(c.q.length)continue;const left=c.band.filter(o=>o.x0<b.x0).sort((u,v)=>v.x0-u.x0)[0];if(left)c.q=ctx[left.f.name].q}}
+  for(const c of Object.values(ctx)){let best=null;
+    for(const r of AUTO){let d=r.q.test(c.opt)?0:Infinity;for(const it of c.q)if(r.q.test(it.s))d=Math.min(d,it.d);if(d<=32&&(!best||d<best.d))best={r,d}}
+    c.rule=best&&best.r}
+  return cur.ctx=ctx}
+async function allOk(){const ctx=await autoCtx();let n=0;const done=new Set();
+  const set=(name,val)=>{if(!!cur.vals[name]!==val){cur.vals[name]=val;if(val)n++}};
+  /* 1. Regeln */
+  for(const [name,c] of Object.entries(ctx)){if(!c.rule||done.has(name))continue;const grp=[name,...c.band.map(o=>o.f.name).filter(k=>ctx[k]&&ctx[k].rule===c.rule)];
+    if(c.rule.any){for(const k of grp){set(k,true);done.add(k)}continue}
+    const hits=grp.filter(k=>c.rule.opt.test(ctx[k].opt));
+    if(hits.length){for(const k of grp){set(k,hits.includes(k));done.add(k)}}
+    else if(grp.length===1){set(name,true);done.add(name)}}
+  /* 2. Übrige Kästchen: nach Beschriftung rechts davon, sonst nach Feldname */
+  for(const f of cur.fields){if(f.type!=='check'||done.has(f.name))continue;const c=ctx[f.name],o=c?c.opt:'';const nm=f.name.replace(/[_.\-]+/g,' ');
+    if(/^(ja|ok|i\.?o\.?|erledigt|yes)\b/i.test(o))set(f.name,true);
+    else if(/^(nein|n\.?i\.?o\.?|no)\b/i.test(o))set(f.name,false);
+    else if(!o){if(INV.test(nm)){if(NEG.test(nm)&&!POS.test(nm))set(f.name,true);else if(POS.test(nm))set(f.name,false)}else if(POS.test(nm)&&!NEG.test(nm)){set(f.name,true);for(const t of twins(f.name))cur.vals[t]=false}}}
+  for(const f of cur.fields){if(f.type==='radio'&&f.opt){const want=INV.test(f.name)?NEG:POS;if(want.test(String(f.opt))&&cur.vals[f.name]!==f.opt){cur.vals[f.name]=f.opt;n++}}}
+  return n}
 $('#allok').onclick=async()=>{
-  const v=await ask('Alles OK setzen?','Alle Prüfpunkte werden auf OK gesetzt („Ja“, bei offenen Serviceaktionen und DTC Auslesung „Nein“). Danach nur noch die Ausnahmen korrigieren.',[['Abbrechen',null],['Alles OK','ok','pri']]);if(v!=='ok')return;
-  const before=JSON.stringify(cur.vals);let n=0;const seen=new Set();
-  for(const f of cur.fields){if(seen.has(f.name+'|'+f.opt))continue;seen.add(f.name+'|'+f.opt);const nm=f.name.replace(/[_.\-]+/g,' ');
-    if(INV.test(nm)){/* Fragen, bei denen „Nein“ der Normalfall ist, z.B. offene Serviceaktionen in Scepter */
-      if(f.type==='check'){if(NEG.test(nm)&&!POS.test(nm)){if(!cur.vals[f.name]){cur.vals[f.name]=true;n++}for(const t of twins(f.name))cur.vals[t]=false}else if(POS.test(nm)&&!NEG.test(nm))cur.vals[f.name]=false}
-      else if(f.type==='radio'&&f.opt&&NEG.test(String(f.opt))&&cur.vals[f.name]!==f.opt){cur.vals[f.name]=f.opt;n++}
-      continue}
-    if(f.type==='check'&&POS.test(nm)&&!NEG.test(nm)){if(!cur.vals[f.name]){cur.vals[f.name]=true;n++}const twin=nm.replace(POS,'$1nein$3');for(const g of cur.fields)if(g.type==='check'&&g.name.replace(/[_.\-]+/g,' ').toLowerCase()===twin.toLowerCase())cur.vals[g.name]=false}
-    else if(f.type==='radio'&&f.opt&&POS.test(String(f.opt))&&!NEG.test(String(f.opt))&&cur.vals[f.name]!==f.opt){cur.vals[f.name]=f.opt;n++}}
+  const v=await ask('Alles OK setzen?','Alle Prüfpunkte werden auf den Normalfall gesetzt. Danach nur noch die Ausnahmen korrigieren.',[['Abbrechen',null],['Alles OK','ok','pri']]);if(v!=='ok')return;
+  const before=JSON.stringify(cur.vals);const n=await allOk();
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 21.12.2026 A';
+const APPV='Version 21.12.2026 B';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
