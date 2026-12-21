@@ -69,7 +69,7 @@ button,input,select,textarea{font:inherit;color:inherit}
   <header>
     <div><h1>Neuwagenaufbereitung</h1><p class="sub" id="count">Wird geladen …</p></div>
     <label class="btn pri" for="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>PDF hochladen</label>
-    <input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+    <input id="file" type="file" accept="application/pdf,.pdf,.zip,application/zip" multiple hidden>
   </header>
   
   <h2 class="h2" id="formsH">Formulare</h2>
@@ -276,7 +276,7 @@ function renderLib(){renderDone();
     ac.append(r,d);c.append(o,ac);g.append(c);
     thumb(f,th);
   }
-  $('#where').textContent='Die Formulare sind nur auf diesem Gerät gespeichert. Auf einem anderen Tablet müssen sie einmal neu hochgeladen werden. '+APPV;
+  $('#where').textContent='Die Formulare sind auf diesem Gerät gespeichert. Beim Speichern eines PDFs legt die App automatisch eine Sicherung „Neuwagenaufbereitung Sicherung.zip“ im Ordner Download ab, sobald sich die Formulare geändert haben. Zum Wiederherstellen diese Datei über „PDF hochladen“ wählen. '+APPV;
 }
 async function getBytes(f){if(f.src==='cloud'){const r=await fetch('/_blob/'+f.asset);if(!r.ok)throw new Error('Datei nicht gefunden');return new Uint8Array(await r.arrayBuffer())}return new Uint8Array(f.bytes).slice()}
 async function thumb(f,box){
@@ -285,7 +285,13 @@ async function thumb(f,box){
     box.innerHTML='';box.append(cv)}catch(e){box.textContent='PDF'}
 }
 async function addFiles(files){
+  const zips=[...files].filter(f=>/\.zip$/i.test(f.name)||/zip/i.test(f.type));
+  for(const z of zips){try{const have=new Set(local.map(f=>f.name));let n=0;
+      for(const e of await readZip(await z.arrayBuffer())){if(!/\.pdf$/i.test(e.name))continue;const name=e.name.split('/').pop().replace(/\.pdf$/i,'').trim();if(have.has(name))continue;
+        await idbOp(s=>s.put({id:uid(),name,bytes:e.data.buffer.slice(e.data.byteOffset,e.data.byteOffset+e.data.byteLength),size:e.data.length,created:Date.now()}),true);n++}
+      await loadLocal();toast(n?n+' Formulare aus der Sicherung wiederhergestellt.':'Alle Formulare aus der Sicherung sind schon vorhanden.',5000)}catch(e){toast('Die Sicherung konnte nicht gelesen werden.',5000)}}
   const pdfs=[...files].filter(f=>/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name));
+  if(!pdfs.length&&zips.length)return;
   if(!pdfs.length){toast('Bitte eine PDF Datei wählen.');return}
   let n=0;
   for(const f of pdfs){const name=f.name.replace(/\.pdf$/i,'').trim()||'Formular',id=uid();
@@ -482,6 +488,28 @@ async function buildPdf(){
     const png=await doc.embedPng(cv.toDataURL('image/png'));pg.drawImage(png,{x:box.x,y:box.y,width:box.width,height:box.height})}
   return doc.save();
 }
+/* ---------- Sicherung (ZIP) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function makeZip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const f of files){const nm=enc.encode(f.name),d=f.data,c=crc32(d),lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x0021,true);lh.setUint32(14,c,true);lh.setUint32(18,d.length,true);lh.setUint32(22,d.length,true);lh.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(lh.buffer),nm,d);const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x0021,true);ch.setUint32(16,c,true);ch.setUint32(20,d.length,true);ch.setUint32(24,d.length,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+d.length}
+  const cs=cen.reduce((s,x)=>s+x.length,0),end=new DataView(new ArrayBuffer(22));end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,cs,true);end.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(end.buffer)],{type:'application/zip'})}
+async function readZip(buf){const u=new Uint8Array(buf),dv=new DataView(buf),out=[],dec=new TextDecoder();let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Keine ZIP Datei');
+  let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true);
+  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true),name=dec.decode(u.subarray(p+46,p+46+nl));
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);let data=u.slice(ds,ds+cs);
+    if(m===8)data=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out.push({name,data});p+=46+nl+xl+cl}return out}
+async function backupIfChanged(){try{const forms=(await idbOp(s=>s.getAll()))||[];if(!forms.length)return;
+  const sig=forms.map(f=>f.id+':'+f.name+':'+f.size).sort().join('|');if(ls('bkSig')===sig)return;
+  const used=new Set(),files=forms.map(f=>{let n=(f.name.replace(/[\\/:*?"<>|]/g,' ').trim()||'Formular');let k=n,i=2;while(used.has(k))k=n+' '+i++;used.add(k);return{name:k+'.pdf',data:new Uint8Array(f.bytes)}});
+  const a=el('a');a.href=URL.createObjectURL(makeZip(files));a.download='Neuwagenaufbereitung Sicherung.zip';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},8000);
+  ls('bkSig',sig);toast('Sicherung der Formulare im Ordner Download gespeichert.',4000)}catch(e){console.warn('Sicherung',e)}}
 function saveFile(fn,bytes){const a=el('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=fn;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},5000)}
 function autoName(){
   const val=re=>{for(const f of cur.fields){if(f.type==='text'&&re.test(f.name)){const v=String(cur.vals[f.name]||'').trim();if(v)return v}}return ''};
@@ -495,7 +523,7 @@ $('#save').onclick=async()=>{
   if(v!=='ok')return;
   btn.disabled=true;toast('PDF wird erstellt …',20000);
   try{const bytes=await buildPdf();let fn=(inp.value.trim()||cur.name).replace(/[\\/:*?"<>|]/g,' ');if(!/\.pdf$/i.test(fn))fn+='.pdf';
-    saveFile(fn,bytes);addDone(fn,bytes);
+    saveFile(fn,bytes);addDone(fn,bytes);setTimeout(backupIfChanged,1500);
     resetForm();toast('Als Kopie gespeichert: '+fn+'. Das Formular ist wieder leer.',6000);
   }catch(e){const c=e&&e.code;toast(c==='declined'?'Speichern abgebrochen.':c==='host_unavailable'?'Die Claude App kann keine Dateien speichern. Bitte im Browser öffnen.':'Speichern fehlgeschlagen ('+(c||e.message||'Fehler')+').',6000);console.error(e)}
   finally{btn.disabled=false}
@@ -595,7 +623,7 @@ $('#allok').onclick=async()=>{
   if(!n){toast('Keine Felder mit „Ja“ oder „OK“ gefunden.',4000);return}
   okUndo=before;saveDraft();renderPages();toast(n+' Punkte auf OK gesetzt. Bitte kurz kontrollieren. „Rückgängig“ macht es rückgängig.',6000)};
 let okUndo=null;
-const APPV='Version 21.12.2026 B';
+const APPV='Version 21.12.2026 C';
 /* ---------- VIN Scanner ---------- */
 const VINRE=/(^|[^a-z])(vin|fahrgestell|chassis)/i;
 const VV={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9},VW=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
